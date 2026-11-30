@@ -1,9 +1,12 @@
 import os
+import sys
+import sysconfig
+from pathlib import Path
 
 import pytest
 
-from installer.__main__ import _get_scheme_dict as get_scheme_dict
 from installer.__main__ import _main as main
+from installer.utils import get_scheme_dict
 
 
 def test_get_scheme_dict():
@@ -17,6 +20,64 @@ def test_get_scheme_dict_prefix():
         assert d[key].startswith(f"{os.sep}foo"), (
             f"{key} does not start with /foo: {d[key]}"
         )
+
+
+@pytest.mark.parametrize("key", ["user", "home"])
+def test_main_install_scheme(fancy_wheel, tmp_path, key):
+    destdir = tmp_path / "stage"
+    options = [f"--{key}"]
+    variables = {}
+    if key == "home":
+        home = str(tmp_path / "home")
+        options.append(home)
+        variables = {"base": home, "platbase": home}
+
+    main([str(fancy_wheel), *options, "--destdir", str(destdir)])
+    purelib = Path(
+        sysconfig.get_path(
+            "purelib", sysconfig.get_preferred_scheme(key), vars=variables
+        )
+    )
+    staged = destdir / purelib.relative_to(purelib.anchor)
+    assert (staged / "fancy" / "__init__.py").is_file()
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"prefix": "/p", "home": "/h"},
+        {"user": True, "prefix": "/p"},
+        {"user": True, "home": "/h"},
+    ],
+)
+def test_conflicting_install_schemes(kwargs):
+    with pytest.raises(ValueError, match="mutually exclusive"):
+        get_scheme_dict("foo", **kwargs)
+
+
+def test_venv_headers(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys, "prefix", str(tmp_path))
+    monkeypatch.setitem(sysconfig.get_config_vars(), "base", str(tmp_path))
+    version = f"python{sys.version_info.major}.{sys.version_info.minor}"
+    expected = tmp_path / "include" / "site" / version / "sample"
+    assert Path(get_scheme_dict("sample")["headers"]) == expected
+
+
+def test_venv_user_headers(tmp_path, monkeypatch):
+    monkeypatch.setattr(sys, "prefix", str(tmp_path / "venv"))
+    userbase = tmp_path / "user"
+    monkeypatch.setitem(sysconfig.get_config_vars(), "userbase", str(userbase))
+    version = f"python{sys.version_info.major}.{sys.version_info.minor}"
+    expected = userbase / "include" / "site" / version / "sample"
+    assert Path(get_scheme_dict("sample", user=True)["headers"]) == expected
+
+
+@pytest.mark.parametrize("scheme", ["posix_local", "osx_framework_library"])
+def test_explicit_prefix_uses_posix_prefix_scheme(tmp_path, monkeypatch, scheme):
+    monkeypatch.setattr(sysconfig, "get_preferred_scheme", lambda key: scheme)
+    prefix = str(tmp_path / "custom")
+    expected = sysconfig.get_path("purelib", "posix_prefix", vars={"base": prefix})
+    assert get_scheme_dict("foo", prefix=prefix)["purelib"] == expected
 
 
 def test_main(fancy_wheel, tmp_path):

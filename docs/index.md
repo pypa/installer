@@ -46,20 +46,18 @@ PyPI <https://pypi.org/project/installer>
 
 ```python
 import sys
-import sysconfig
 
 from installer import install
 from installer.destinations import SchemeDictionaryDestination
 from installer.sources import WheelFile
-
-# Handler for installation directories and writing into them.
-destination = SchemeDictionaryDestination(
-    sysconfig.get_paths(),
-    interpreter=sys.executable,
-    script_kind="posix",
-)
+from installer.utils import get_scheme_dict
 
 with WheelFile.open("sampleproject-1.3.1-py2.py3-none-any.whl") as source:
+    destination = SchemeDictionaryDestination(
+        get_scheme_dict(source.distribution),
+        interpreter=sys.executable,
+        script_kind="posix",
+    )
     install(
         source=source,
         destination=destination,
