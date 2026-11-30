@@ -55,6 +55,14 @@ def test_conflicting_install_schemes(kwargs):
         get_scheme_dict("foo", **kwargs)
 
 
+@pytest.mark.parametrize(("name", "directory"), [("sample", "sample"), ("", "UNKNOWN")])
+def test_system_headers(monkeypatch, name, directory):
+    monkeypatch.setattr(sys, "base_prefix", sys.prefix)
+    scheme = sysconfig.get_preferred_scheme("prefix")
+    include = Path(sysconfig.get_path("include", scheme))
+    assert Path(get_scheme_dict(name)["headers"]) == include / directory
+
+
 def test_venv_headers(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "prefix", str(tmp_path))
     monkeypatch.setitem(sysconfig.get_config_vars(), "base", str(tmp_path))
