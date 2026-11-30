@@ -36,6 +36,7 @@ __all__ = [
     "copyfileobj_with_hashing",
     "fix_shebang",
     "get_launcher_kind",
+    "get_scheme_dict",
     "make_file_executable",
     "parse_entrypoints",
     "parse_metadata_file",
@@ -75,6 +76,69 @@ _ENTRYPOINT_REGEX = re.compile(
 
 # According to https://www.python.org/dev/peps/pep-0427/#id7
 SCHEME_NAMES = cast("AllSchemes", ("purelib", "platlib", "headers", "scripts", "data"))
+
+
+def get_scheme_dict(
+    distribution_name: str,
+    *,
+    prefix: str | None = None,
+    user: bool = False,
+    home: str | None = None,
+) -> dict[str, str]:
+    """Return the wheel installation paths for the running interpreter.
+
+    :param distribution_name: Wheel distribution name, used for the headers directory.
+    :param prefix: Override the base of the interpreter's prefix scheme.
+    :param user: Use the interpreter's user installation scheme.
+    :param home: Use the home installation scheme rooted at this directory.
+
+    Select at most one of prefix, user and home. With none, use the
+    interpreter's preferred prefix scheme.
+    """
+    import sysconfig
+
+    if sum((prefix is not None, user, home is not None)) > 1:
+        raise ValueError("prefix, user and home are mutually exclusive")
+
+    if home is not None:
+        scheme = sysconfig.get_preferred_scheme("home")
+    elif user:
+        scheme = sysconfig.get_preferred_scheme("user")
+    else:
+        scheme = sysconfig.get_preferred_scheme("prefix")
+        # Debian and Apple's system schemes redirect parts of the install.
+        # An explicit prefix should put every wheel file under that prefix.
+        if prefix is not None and scheme in {"posix_local", "osx_framework_library"}:
+            scheme = "posix_prefix"
+
+    base = home if home is not None else prefix
+    variables = {}
+    if base is not None:
+        keys = (
+            "base",
+            "platbase",
+            "installed_base",
+            "installed_platbase",
+            "prefix",
+            "exec_prefix",
+        )
+        variables = dict.fromkeys(keys, base)
+        if sysconfig.get_config_var("userbase") is not None:
+            variables["userbase"] = base
+    paths = sysconfig.get_paths(scheme, vars=variables)
+
+    if sys.prefix != sys.base_prefix:
+        # sysconfig's include path points at Python's own headers. pip gives
+        # each distribution a separate directory inside the virtual environment.
+        version = f"python{sys.version_info.major}.{sys.version_info.minor}"
+        header_base = variables.get("userbase" if user else "base", sys.prefix)
+        include = Path(header_base) / "include" / "site" / version
+    else:
+        include = Path(paths["include"])
+        distribution_name = distribution_name or "UNKNOWN"
+
+    paths["headers"] = os.path.join(include, distribution_name)  # noqa: PTH118
+    return {key: paths[key] for key in SCHEME_NAMES}
 
 
 def parse_metadata_file(contents: str) -> Message:

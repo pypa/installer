@@ -1,15 +1,13 @@
 """Installer CLI."""
 
 import argparse
-import os.path
 import sys
-import sysconfig
 from collections.abc import Sequence
 
 import installer
 from installer.destinations import SchemeDictionaryDestination
 from installer.sources import WheelFile
-from installer.utils import get_launcher_kind
+from installer.utils import get_launcher_kind, get_scheme_dict
 
 
 def _get_main_parser() -> argparse.ArgumentParser:
@@ -23,12 +21,19 @@ def _get_main_parser() -> argparse.ArgumentParser:
         type=str,
         help="destination directory (prefix to prepend to each file)",
     )
-    parser.add_argument(
+    location = parser.add_mutually_exclusive_group()
+    location.add_argument(
         "--prefix",
         "-p",
         metavar="path",
         type=str,
         help="override prefix to install packages to",
+    )
+    location.add_argument(
+        "--user", action="store_true", help="use the current interpreter's user scheme"
+    )
+    location.add_argument(
+        "--home", metavar="path", help="use the home scheme rooted at this directory"
     )
     parser.add_argument(
         "--compile-bytecode",
@@ -59,30 +64,6 @@ def _get_main_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _get_scheme_dict(
-    distribution_name: str, prefix: str | None = None
-) -> dict[str, str]:
-    """Calculate the scheme dictionary for the current Python environment."""
-    vars = {}
-    if prefix is None:
-        installed_base = sysconfig.get_config_var("base")
-        assert installed_base
-    else:
-        vars["base"] = vars["platbase"] = installed_base = prefix
-
-    scheme_dict = sysconfig.get_paths(vars=vars)
-
-    # calculate 'headers' path, not currently in sysconfig - see
-    # https://bugs.python.org/issue44445. This is based on what distutils does.
-    # TODO: figure out original vs normalised distribution names
-    scheme_dict["headers"] = os.path.join(  # noqa: PTH118
-        sysconfig.get_path("include", vars={"installed_base": installed_base}),
-        distribution_name,
-    )
-
-    return scheme_dict
-
-
 def _main(cli_args: Sequence[str], program: str | None = None) -> None:
     """Process arguments and perform the install."""
     parser = _get_main_parser()
@@ -101,7 +82,12 @@ def _main(cli_args: Sequence[str], program: str | None = None) -> None:
             if args.validate_record != "none":
                 source.validate_record(validate_contents=args.validate_record == "all")
             destination = SchemeDictionaryDestination(
-                scheme_dict=_get_scheme_dict(source.distribution, prefix=args.prefix),
+                scheme_dict=get_scheme_dict(
+                    source.distribution,
+                    prefix=args.prefix,
+                    user=args.user,
+                    home=args.home,
+                ),
                 interpreter=sys.executable,
                 script_kind=get_launcher_kind(),
                 bytecode_optimization_levels=bytecode_levels,
