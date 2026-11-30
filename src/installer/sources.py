@@ -224,9 +224,19 @@ class WheelFile(WheelSource):
         ]
 
     def read_dist_info(self, filename: str) -> str:
-        """Get contents, from ``filename`` in the dist-info directory."""
+        """Get contents, from ``filename`` in the dist-info directory.
+
+        Raises ``InstallerError`` if the wheel does not contain ``filename``.
+        """
         path = posixpath.join(self.dist_info_dir, filename)
-        return self._zipfile.read(path).decode("utf-8")
+        try:
+            return self._zipfile.read(path).decode("utf-8")
+        except KeyError:
+            raise _WheelFileBadDistInfo(
+                reason=f"Wheel doesn't contain {filename!r}",
+                filename=self._zipfile.filename,
+                dist_info=self.dist_info_dir,
+            ) from None
 
     def validate_record(self, *, validate_contents: bool = True) -> None:
         """Validate ``RECORD`` of the wheel.

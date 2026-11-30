@@ -179,6 +179,25 @@ class TestWheelFile:
         ):
             source.validate_record(validate_contents=False)
 
+    def test_rejects_missing_dist_info_file(self, fancy_wheel):
+        # `WHEEL` is the first thing `installer.install()` reads.
+        replace_file_in_zip(
+            fancy_wheel,
+            filename="fancy-1.0.0.dist-info/WHEEL",
+            content=None,
+        )
+        with (
+            WheelFile.open(fancy_wheel) as source,
+            pytest.raises(InstallerError) as ctx,
+        ):
+            source.read_dist_info("WHEEL")
+
+        error = ctx.value
+        assert error.filename == str(fancy_wheel)
+        assert error.dist_info == "fancy-1.0.0.dist-info"
+        assert "WHEEL" in error.reason
+        assert error.dist_info in str(error)
+
     def test_rejects_invalid_record_entry(self, fancy_wheel):
         with WheelFile.open(fancy_wheel) as source:
             record_file_contents = source.read_dist_info("RECORD")
