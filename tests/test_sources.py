@@ -60,6 +60,24 @@ def replace_file_in_zip(path: str, filename: str, content: "str | None") -> None
 
 
 class TestWheelFile:
+    @pytest.mark.parametrize(
+        "pure,expected", [("true", "purelib"), ("false", "platlib")]
+    )
+    def test_installation_schemes(self, fancy_wheel, pure, expected):
+        replace_file_in_zip(
+            fancy_wheel,
+            "fancy-1.0.0.dist-info/WHEEL",
+            f"Wheel-Version: 1.0\nRoot-Is-Purelib: {pure}\n",
+        )
+        with WheelFile.open(fancy_wheel) as source:
+            assert source.root_scheme == expected
+            metadata = f"{source.dist_info_dir}/METADATA"
+            assert source.determine_scheme(metadata) == (expected, metadata)
+            assert source.determine_scheme(f"{source.data_dir}/data/fancy/data.py") == (
+                "data",
+                "fancy/data.py",
+            )
+
     def test_rejects_not_okay_name(self, tmp_path):
         # Create an empty zipfile
         path = tmp_path / "not_a_valid_name.whl"
