@@ -16,7 +16,7 @@ from typing import (
 
 from installer.exceptions import InstallerError
 from installer.records import InvalidRecordEntry, RecordEntry, parse_record_file
-from installer.utils import canonicalize_name, parse_wheel_filename
+from installer.utils import Scheme, canonicalize_name, parse_wheel_filename
 
 if TYPE_CHECKING:
     import os
@@ -60,6 +60,25 @@ class WheelSource:
     def data_dir(self) -> str:
         """Name of the data directory."""
         return f"{self.distribution}-{self.version}.data"
+
+    @cached_property
+    def root_scheme(self) -> Scheme:
+        """Installation scheme for files at the wheel root (``purelib`` or ``platlib``)."""
+        from installer._core import _process_WHEEL_file
+
+        return _process_WHEEL_file(self)
+
+    def determine_scheme(self, path: str) -> tuple[Scheme, str]:
+        """Return the installation scheme and the path relative to that scheme.
+
+        For files in a ``.data`` scheme directory, the returned path omits
+        that directory. Other files retain their wheel-relative path.
+
+        :param path: file path relative to the root of the wheel
+        """
+        from installer._core import _determine_scheme
+
+        return _determine_scheme(path, self, self.root_scheme)
 
     @property
     def dist_info_filenames(self) -> list[str]:
