@@ -264,3 +264,13 @@ class TestParseEntryPoints:
     def test_valid(self, script, expected):
         iterable = parse_entrypoints(textwrap.dedent(script))
         assert list(iterable) == expected, expected
+
+    def test_values_are_not_interpolated(self):
+        # Values come from the wheel, so "%(name)s" must be kept as-is, like
+        # importlib.metadata does, and never expanded by ConfigParser.
+        script = """
+            [console_scripts]
+            magic-cli = magic.cli:main [%(missing)s]
+        """
+        iterable = parse_entrypoints(textwrap.dedent(script))
+        assert list(iterable) == [("magic-cli", "magic.cli", "main", "console")]
