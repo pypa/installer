@@ -73,6 +73,9 @@ class TestWheelFile:
             pass
 
     def test_provides_correct_dist_info_filenames(self, fancy_wheel):
+        with zipfile.ZipFile(fancy_wheel, "a") as archive:
+            archive.writestr("fancy-1.0.0.dist-info.bak/extra.txt", "extra")
+
         with WheelFile.open(fancy_wheel) as source:
             assert sorted(source.dist_info_filenames) == [
                 "METADATA",
