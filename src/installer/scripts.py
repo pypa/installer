@@ -1,7 +1,8 @@
 """Generate executable scripts, on various platforms."""
 
 import io
-import os
+import ntpath
+import re
 import shlex
 import zipfile
 from collections.abc import Mapping
@@ -81,9 +82,10 @@ class Script:
         On Windows, when the script section is gui-script, pythonw.exe should be used.
         """
         if self.section == "gui" and kind != "posix":
-            dn, fn = os.path.split(executable)
-            fn = fn.replace("python", "pythonw")
-            executable = os.path.join(dn, fn)  # noqa: PTH118
+            fn = ntpath.basename(executable)
+            prefix = executable[: len(executable) - len(fn)]
+            fn = re.sub(r"python(?!w)", "pythonw", fn)
+            executable = prefix + fn
         return executable
 
     def generate(self, executable: str, kind: "LauncherKind") -> tuple[str, bytes]:
