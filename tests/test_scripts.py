@@ -67,3 +67,24 @@ def test_script_generate_launcher_error(section, kind):
     script = Script("foo", "foo.bar", "baz.qux", section=section)
     with pytest.raises(InvalidScript):
         script.generate("#!C:\\path to my\\python.exe\n", kind=kind)
+
+
+@pytest.mark.parametrize(
+    "executable, expected",
+    [
+        ("C:\\Python311\\python.exe", "C:\\Python311\\pythonw.exe"),
+        ("C:\\Python311\\pythonw.exe", "C:\\Python311\\pythonw.exe"),
+        ("C:\\Python311\\pythonw3.11.exe", "C:\\Python311\\pythonw3.11.exe"),
+        (
+            "C:\\Users\\python\\venv\\Scripts\\python.exe",
+            "C:\\Users\\python\\venv\\Scripts\\pythonw.exe",
+        ),
+        (
+            "/opt/python/bin/python.exe",
+            "/opt/python/bin/pythonw.exe",
+        ),
+    ],
+)
+def test_script_generate_gui_launcher_alternate_executable(executable, expected):
+    script = Script("foo", "foo.bar", "baz.qux", section="gui")
+    assert script._get_alternate_executable(executable, kind="win-amd64") == expected
